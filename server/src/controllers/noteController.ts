@@ -13,7 +13,7 @@ export const createNote = async (
     const { title, content, tags, isPinned } = req.body;
     const userId = req.user?._id;
 
-    if (!title || title.trim() === "") {
+    if (typeof title !== "string" || title.trim() === "") {
       throw AppError.badRequest("Note title is required.");
     }
 
@@ -49,7 +49,8 @@ export const getNotes = async (
     const filter: Record<string, any> = { user: userId };
 
     if (search && typeof search === "string" && search.trim()) {
-      const searchRegex = new RegExp(search.trim(), "i");
+      const escaped = search.trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const searchRegex = new RegExp(escaped, "i");
       filter.$or = [{ title: searchRegex }, { content: searchRegex }];
     }
 
@@ -108,7 +109,7 @@ export const updateNote = async (
     }
 
     if (title !== undefined) {
-      if (!title.trim()) {
+      if (typeof title !== "string" || !title.trim()) {
         throw AppError.badRequest("Note title cannot be empty.");
       }
       note.title = title.trim();

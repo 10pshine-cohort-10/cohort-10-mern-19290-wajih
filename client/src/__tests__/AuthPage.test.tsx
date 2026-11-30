@@ -36,12 +36,17 @@ describe("AuthPage Component", () => {
   });
 
   it("validates empty submission and shows error message", async () => {
-    renderAuthPage();
+    try {
+      renderAuthPage();
 
-    const submitBtn = screen.getByRole("button", { name: "Log In" });
-    fireEvent.click(submitBtn);
+      const submitBtn = screen.getByRole("button", { name: "Log In" });
+      fireEvent.click(submitBtn);
 
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
-    expect(screen.getByText("Please fill in all required fields.")).toBeInTheDocument();
+      const alertElement = await screen.findByRole("alert");
+      expect(alertElement).toBeInTheDocument();
+      expect(screen.getByText("Please fill in all required fields.")).toBeInTheDocument();
+    } catch (err) {
+      throw err;
+    }
   });
 });

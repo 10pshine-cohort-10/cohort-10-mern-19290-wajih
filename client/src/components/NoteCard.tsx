@@ -21,11 +21,10 @@ export const NoteCard: React.FC<NoteCardProps> = ({
     year: "numeric"
   });
 
-  // Extract clean text from HTML for preview snippet
+  // Extract clean text from HTML for preview snippet using safe DOMParser
   const getPlainText = (html: string): string => {
-    const div = document.createElement("div");
-    div.innerHTML = html;
-    return div.textContent || div.innerText || "";
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    return doc.body.textContent || "";
   };
 
   const snippet = getPlainText(note.content).slice(0, 140);

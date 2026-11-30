@@ -262,6 +262,11 @@ input, select, textarea {
   cursor: pointer;
 }
 
+.tag-select:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 /* Notes Grid */
 .notes-grid {
   display: grid;
@@ -451,7 +456,8 @@ input, select, textarea {
   box-shadow: var(--shadow-lg);
   width: 100%;
   max-width: 600px;
-  overflow: hidden;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
   animation: modalIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 

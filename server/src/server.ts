@@ -3,12 +3,16 @@ dotenv.config();
 
 import { createApp } from "./app";
 import { connectDB, disconnectDB } from "./config/db";
+import { getJwtSecret } from "./config/jwt";
 import { logger } from "./utils/logger";
 
 const PORT = process.env.PORT || 5000;
 
 const startServer = async (): Promise<void> => {
   try {
+    // Ensure critical environment variables exist before startup
+    getJwtSecret();
+
     await connectDB();
 
     const app = createApp();
@@ -17,12 +21,17 @@ const startServer = async (): Promise<void> => {
       logger.info(`Server running in ${process.env.NODE_ENV || "development"} mode on port ${PORT}`);
     });
 
-    const gracefulShutdown = async (signal: string): Promise<void> => {
+    const gracefulShutdown = (signal: string): void => {
       logger.info(`Received ${signal}. Gracefully shutting down...`);
       server.close(async () => {
-        await disconnectDB();
-        logger.info("Process terminated cleanly.");
-        process.exit(0);
+        try {
+          await disconnectDB();
+          logger.info("Process terminated cleanly.");
+          process.exit(0);
+        } catch (err) {
+          logger.error({ err }, "Error occurred during server shutdown");
+          process.exit(1);
+        }
       });
     };
 

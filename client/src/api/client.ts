@@ -9,6 +9,12 @@ export const apiClient: AxiosInstance = axios.create({
   }
 });
 
+let onUnauthorized: (() => void) | null = null;
+
+export const setUnauthorizedHandler = (handler: (() => void) | null): void => {
+  onUnauthorized = handler;
+};
+
 // Attach Bearer token to outgoing requests
 apiClient.interceptors.request.use(
   (config) => {
@@ -25,9 +31,10 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 && localStorage.getItem("notes_auth_token")) {
       localStorage.removeItem("notes_auth_token");
       localStorage.removeItem("notes_auth_user");
+      onUnauthorized?.();
     }
     return Promise.reject(error);
   }

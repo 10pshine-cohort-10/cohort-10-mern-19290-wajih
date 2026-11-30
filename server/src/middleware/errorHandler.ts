@@ -62,11 +62,16 @@ export const errorHandler = (
     );
   }
 
+  // Sanitize unexpected error messages in production
+  const isProduction = process.env.NODE_ENV === "production";
+  const clientMessage =
+    isProduction && statusCode >= 500
+      ? "An unexpected internal error occurred. Please try again later."
+      : message;
+
   res.status(statusCode).json({
     success: false,
-    message,
-    ...(process.env.NODE_ENV !== "production" && statusCode >= 500
-      ? { stack: err.stack }
-      : {})
+    message: clientMessage,
+    ...(!isProduction && statusCode >= 500 ? { stack: err.stack } : {})
   });
 };

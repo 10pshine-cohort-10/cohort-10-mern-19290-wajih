@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import axios from "axios";
 import { User, AuthResponse } from "../types";
-import { apiClient } from "../api/client";
+import { apiClient, setUnauthorizedHandler } from "../api/client";
 
 interface AuthContextType {
   user: User | null;
@@ -19,15 +20,33 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
+  const logout = (): void => {
+    setToken(null);
+    setUser(null);
+    localStorage.removeItem("notes_auth_token");
+    localStorage.removeItem("notes_auth_user");
+  };
+
   useEffect(() => {
+    // Register 401 unauthorized handler from apiClient
+    setUnauthorizedHandler(logout);
+
     const initializeAuth = async (): Promise<void> => {
       try {
         const storedToken = localStorage.getItem("notes_auth_token");
         const storedUser = localStorage.getItem("notes_auth_user");
 
         if (storedToken && storedUser) {
+          let parsedUser: User;
+          try {
+            parsedUser = JSON.parse(storedUser) as User;
+          } catch {
+            logout();
+            return;
+          }
+
           setToken(storedToken);
-          setUser(JSON.parse(storedUser));
+          setUser(parsedUser);
 
           // Validate token with backend /api/auth/me
           try {
@@ -36,8 +55,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
               setUser(res.data.user);
               localStorage.setItem("notes_auth_user", JSON.stringify(res.data.user));
             }
-          } catch {
-            logout();
+          } catch (err: unknown) {
+            if (axios.isAxiosError(err) && err.response?.status === 401) {
+              logout();
+            }
           }
         }
       } finally {
@@ -46,6 +67,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     };
 
     initializeAuth();
+
+    return () => {
+      setUnauthorizedHandler(null);
+    };
   }, []);
 
   const login = async (email: string, password: string): Promise<void> => {
@@ -66,13 +91,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setUser(receivedUser);
     localStorage.setItem("notes_auth_token", receivedToken);
     localStorage.setItem("notes_auth_user", JSON.stringify(receivedUser));
-  };
-
-  const logout = (): void => {
-    setToken(null);
-    setUser(null);
-    localStorage.removeItem("notes_auth_token");
-    localStorage.removeItem("notes_auth_user");
   };
 
   return (

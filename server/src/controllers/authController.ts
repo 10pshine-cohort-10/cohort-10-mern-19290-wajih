@@ -4,9 +4,10 @@ import { User } from "../models/User";
 import { AppError } from "../utils/errors";
 import { logger } from "../utils/logger";
 import { AuthenticatedRequest } from "../middleware/auth";
+import { getJwtSecret } from "../config/jwt";
 
 const generateToken = (userId: string): string => {
-  const secret = process.env.JWT_SECRET || "default_dev_secret";
+  const secret = getJwtSecret();
   const options: SignOptions = {
     expiresIn: "7d"
   };

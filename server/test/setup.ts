@@ -10,6 +10,12 @@ export const connectTestDB = async (): Promise<void> => {
 
 export const clearTestDB = async (): Promise<void> => {
   if (mongoose.connection.readyState !== 0 && mongoose.connection.db) {
+    const dbName = mongoose.connection.db.databaseName || "";
+    if (!dbName.toLowerCase().includes("test")) {
+      throw new Error(
+        `Safety guard: Refusing to clear database '${dbName}' because it does not appear to be a test database.`
+      );
+    }
     const collections = await mongoose.connection.db.collections();
     for (const collection of collections) {
       await collection.deleteMany({});

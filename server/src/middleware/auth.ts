@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { User, IUser } from "../models/User";
 import { AppError } from "../utils/errors";
+import { getJwtSecret } from "../config/jwt";
 
 export interface AuthenticatedRequest extends Request {
   user?: IUser;
@@ -27,7 +28,7 @@ export const authenticate = async (
       throw AppError.unauthorized("Token missing from authorization header.");
     }
 
-    const secret = process.env.JWT_SECRET || "default_dev_secret";
+    const secret = getJwtSecret();
     const decoded = jwt.verify(token, secret) as JwtPayload;
 
     const user = await User.findById(decoded.userId).select("-password");

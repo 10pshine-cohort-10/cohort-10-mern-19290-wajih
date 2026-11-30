@@ -97,7 +97,7 @@ cohort-10-mern-19290-wajih/
 
 ### Prerequisites
 
-- Node.js (v18+)
+- Node.js (v20+)
 - MongoDB running locally on `mongodb://127.0.0.1:27017`
 
 ### 1. Backend Setup

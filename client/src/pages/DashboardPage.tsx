@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Note } from "../types";
 import { apiClient } from "../api/client";
 import { Navbar } from "../components/Navbar";
@@ -9,6 +9,8 @@ import { Search, Plus, Filter, FileText, Loader2, RefreshCw } from "lucide-react
 
 export const DashboardPage: React.FC = () => {
   const [notes, setNotes] = useState<Note[]>([]);
+  const [totalNotesCount, setTotalNotesCount] = useState<number>(0);
+  const [knownTags, setKnownTags] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedTag, setSelectedTag] = useState<string>("all");
@@ -17,7 +19,10 @@ export const DashboardPage: React.FC = () => {
   const [editingNote, setEditingNote] = useState<Note | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const latestRequestId = useRef<number>(0);
+
   const fetchNotes = useCallback(async (): Promise<void> => {
+    const requestId = ++latestRequestId.current;
     try {
       setIsLoading(true);
       setError(null);
@@ -26,26 +31,35 @@ export const DashboardPage: React.FC = () => {
       if (selectedTag !== "all") params.tag = selectedTag;
 
       const res = await apiClient.get<{ notes: Note[] }>("/notes", { params });
-      setNotes(res.data.notes || []);
+      if (requestId !== latestRequestId.current) return;
+
+      const fetchedNotes = res.data.notes || [];
+      setNotes(fetchedNotes);
+
+      // If unfiltered, track total notes count
+      if (!searchQuery.trim() && selectedTag === "all") {
+        setTotalNotesCount(fetchedNotes.length);
+      }
+
+      // Preserve tag choices independently of filtered results
+      setKnownTags((prev) => {
+        const tagSet = new Set(prev);
+        fetchedNotes.forEach((n) => n.tags?.forEach((t) => tagSet.add(t)));
+        return Array.from(tagSet);
+      });
     } catch (err: any) {
+      if (requestId !== latestRequestId.current) return;
       setError(err.response?.data?.message || "Failed to load notes. Please refresh.");
     } finally {
-      setIsLoading(false);
+      if (requestId === latestRequestId.current) {
+        setIsLoading(false);
+      }
     }
   }, [searchQuery, selectedTag]);
 
   useEffect(() => {
     fetchNotes();
   }, [fetchNotes]);
-
-  // Extract all unique tags
-  const allTags = useMemo(() => {
-    const tagSet = new Set<string>();
-    notes.forEach((note) => {
-      note.tags?.forEach((t) => tagSet.add(t));
-    });
-    return Array.from(tagSet);
-  }, [notes]);
 
   const handleCreateOpen = (): void => {
     setEditingNote(null);
@@ -63,14 +77,19 @@ export const DashboardPage: React.FC = () => {
     tags: string[];
     isPinned: boolean;
   }): Promise<void> => {
-    if (editingNote) {
-      // Update note
-      await apiClient.put(`/notes/${editingNote._id}`, noteData);
-    } else {
-      // Create new note
-      await apiClient.post("/notes", noteData);
+    try {
+      if (editingNote) {
+        // Update note
+        await apiClient.put(`/notes/${editingNote._id}`, noteData);
+      } else {
+        // Create new note
+        await apiClient.post("/notes", noteData);
+        setTotalNotesCount((c) => c + 1);
+      }
+      await fetchNotes();
+    } catch (err) {
+      throw err;
     }
-    await fetchNotes();
   };
 
   const handleDeleteNote = async (id: string): Promise<void> => {
@@ -78,6 +97,7 @@ export const DashboardPage: React.FC = () => {
       try {
         await apiClient.delete(`/notes/${id}`);
         setNotes((prev) => prev.filter((n) => n._id !== id));
+        setTotalNotesCount((c) => Math.max(0, c - 1));
       } catch (err: any) {
         alert(err.response?.data?.message || "Failed to delete note.");
       }
@@ -88,9 +108,13 @@ export const DashboardPage: React.FC = () => {
     try {
       const updated = !note.isPinned;
       await apiClient.put(`/notes/${note._id}`, { isPinned: updated });
-      setNotes((prev) =>
-        prev.map((n) => (n._id === note._id ? { ...n, isPinned: updated } : n))
-      );
+      setNotes((prev) => {
+        const updatedList = prev.map((n) => (n._id === note._id ? { ...n, isPinned: updated } : n));
+        return [...updatedList].sort((a, b) => {
+          if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+          return new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime();
+        });
+      });
     } catch (err: any) {
       alert("Failed to update pin status.");
     }
@@ -101,7 +125,7 @@ export const DashboardPage: React.FC = () => {
       <Navbar
         onOpenCreateNote={handleCreateOpen}
         onOpenProfile={() => setIsProfileOpen(true)}
-        noteCount={notes.length}
+        noteCount={totalNotesCount}
       />
 
       <main className="dashboard-main">
@@ -133,8 +157,8 @@ export const DashboardPage: React.FC = () => {
               onChange={(e) => setSelectedTag(e.target.value)}
               className="tag-select"
             >
-              <option value="all">All Tags ({notes.length})</option>
-              {allTags.map((tag) => (
+              <option value="all">All Tags ({knownTags.length})</option>
+              {knownTags.map((tag) => (
                 <option key={tag} value={tag}>
                   #{tag}
                 </option>
@@ -208,7 +232,7 @@ export const DashboardPage: React.FC = () => {
       <ProfileModal
         isOpen={isProfileOpen}
         onClose={() => setIsProfileOpen(false)}
-        noteCount={notes.length}
+        noteCount={totalNotesCount}
       />
     </div>
   );

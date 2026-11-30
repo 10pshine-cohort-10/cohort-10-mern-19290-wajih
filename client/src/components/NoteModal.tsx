@@ -72,10 +72,12 @@ export const NoteModal: React.FC<NoteModalProps> = ({
     try {
       setIsSubmitting(true);
       setError(null);
+      const pending = tagInput.trim().replace(/^#/, "");
+      const finalTags = pending && !tags.includes(pending) ? [...tags, pending] : tags;
       await onSave({
         title: title.trim(),
         content,
-        tags,
+        tags: finalTags,
         isPinned
       });
       onClose();
