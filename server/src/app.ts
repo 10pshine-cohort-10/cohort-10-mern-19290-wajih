@@ -34,9 +34,9 @@ export const createApp = (): Application => {
   app.use("/api/auth", authRoutes);
   app.use("/api/notes", noteRoutes);
 
-  // Handle 404 for unknown endpoints
+  // Handle 404 for unknown endpoints (use req.path to avoid logging query parameters)
   app.use((req: Request, _res: Response, next: NextFunction) => {
-    next(AppError.notFound(`Cannot find route: ${req.method} ${req.originalUrl}`));
+    next(AppError.notFound(`Cannot find route: ${req.method} ${req.path}`));
   });
 
   // Global Exception Handling Middleware

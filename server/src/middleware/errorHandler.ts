@@ -40,8 +40,9 @@ export const errorHandler = (
     message = "Authentication token expired. Please log in again.";
   }
 
-  // Strip sensitive query parameters from log records
+  // Strip sensitive query parameters from log records and messages
   const sanitizedUrl = (req.originalUrl || req.url || "").split("?")[0];
+  const safeLogMessage = (message || "").split("?")[0];
 
   // Log error with Pino
   if (statusCode >= 500) {
@@ -52,7 +53,7 @@ export const errorHandler = (
         method: req.method,
         ip: req.ip
       },
-      `Unhandled Exception: ${message}`
+      `Unhandled Exception: ${safeLogMessage}`
     );
   } else {
     logger.warn(
@@ -61,20 +62,20 @@ export const errorHandler = (
         url: sanitizedUrl,
         method: req.method
       },
-      `Client Error: ${message}`
+      `Client Error: ${safeLogMessage}`
     );
   }
 
-  // Sanitize unexpected error messages in production
-  const isProduction = process.env.NODE_ENV === "production";
+  // Sanitize unexpected error messages unless explicitly in development mode
+  const isDevelopment = process.env.NODE_ENV === "development";
   const clientMessage =
-    isProduction && statusCode >= 500
+    !isDevelopment && statusCode >= 500
       ? "An unexpected internal error occurred. Please try again later."
       : message;
 
   res.status(statusCode).json({
     success: false,
     message: clientMessage,
-    ...(!isProduction && statusCode >= 500 ? { stack: err.stack } : {})
+    ...(isDevelopment && statusCode >= 500 ? { stack: err.stack } : {})
   });
 };
