@@ -43,8 +43,9 @@ const PublicRoute: React.FC<{ children: React.ReactElement }> = ({ children }) =
 };
 
 export const AppContent: React.FC = () => {
+  const { sessionGeneration } = useAuth();
   return (
-    <Routes>
+    <Routes key={sessionGeneration}>
       <Route
         path="/login"
         element={

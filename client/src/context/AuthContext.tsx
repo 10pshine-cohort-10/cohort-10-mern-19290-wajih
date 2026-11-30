@@ -8,6 +8,7 @@ interface AuthContextType {
   token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  sessionGeneration: number;
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => void;
@@ -19,10 +20,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [sessionGeneration, setSessionGeneration] = useState<number>(Date.now());
 
   const logout = (): void => {
     setToken(null);
     setUser(null);
+    setSessionGeneration(Date.now());
     localStorage.removeItem("notes_auth_token");
     localStorage.removeItem("notes_auth_user");
   };
@@ -68,21 +71,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     initializeAuth();
 
-    // Cross-tab authentication synchronization
+    // Cross-tab authentication synchronization:
+    // Reset view state and reload on storage transition so no stale drafts/notes leak across accounts
     const handleStorageChange = (e: StorageEvent): void => {
-      if (e.key === "notes_auth_token") {
-        if (!e.newValue) {
+      if (e.key === "notes_auth_token" || e.key === "notes_auth_user") {
+        setSessionGeneration(Date.now());
+        if (!localStorage.getItem("notes_auth_token")) {
           logout();
-        } else {
-          setToken(e.newValue);
-          const newUser = localStorage.getItem("notes_auth_user");
-          if (newUser) {
-            try {
-              setUser(JSON.parse(newUser));
-            } catch {
-              logout();
-            }
-          }
+        } else if (typeof window !== "undefined" && typeof window.location?.reload === "function") {
+          window.location.reload();
         }
       }
     };
@@ -101,6 +98,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     setToken(receivedToken);
     setUser(receivedUser);
+    setSessionGeneration(Date.now());
     localStorage.setItem("notes_auth_token", receivedToken);
     localStorage.setItem("notes_auth_user", JSON.stringify(receivedUser));
   };
@@ -111,6 +109,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     setToken(receivedToken);
     setUser(receivedUser);
+    setSessionGeneration(Date.now());
     localStorage.setItem("notes_auth_token", receivedToken);
     localStorage.setItem("notes_auth_user", JSON.stringify(receivedUser));
   };
@@ -122,6 +121,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         token,
         isAuthenticated: !!token,
         isLoading,
+        sessionGeneration,
         login,
         register,
         logout

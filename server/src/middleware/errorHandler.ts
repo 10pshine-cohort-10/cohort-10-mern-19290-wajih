@@ -40,12 +40,15 @@ export const errorHandler = (
     message = "Authentication token expired. Please log in again.";
   }
 
+  // Strip sensitive query parameters from log records
+  const sanitizedUrl = (req.originalUrl || req.url || "").split("?")[0];
+
   // Log error with Pino
   if (statusCode >= 500) {
     logger.error(
       {
         err,
-        url: req.originalUrl,
+        url: sanitizedUrl,
         method: req.method,
         ip: req.ip
       },
@@ -55,7 +58,7 @@ export const errorHandler = (
     logger.warn(
       {
         statusCode,
-        url: req.originalUrl,
+        url: sanitizedUrl,
         method: req.method
       },
       `Client Error: ${message}`
