@@ -68,8 +68,30 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     initializeAuth();
 
+    // Cross-tab authentication synchronization
+    const handleStorageChange = (e: StorageEvent): void => {
+      if (e.key === "notes_auth_token") {
+        if (!e.newValue) {
+          logout();
+        } else {
+          setToken(e.newValue);
+          const newUser = localStorage.getItem("notes_auth_user");
+          if (newUser) {
+            try {
+              setUser(JSON.parse(newUser));
+            } catch {
+              logout();
+            }
+          }
+        }
+      }
+    };
+
+    window.addEventListener("storage", handleStorageChange);
+
     return () => {
       setUnauthorizedHandler(null);
+      window.removeEventListener("storage", handleStorageChange);
     };
   }, []);
 

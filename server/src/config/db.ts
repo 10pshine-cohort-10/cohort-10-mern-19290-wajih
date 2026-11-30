@@ -19,5 +19,6 @@ export const disconnectDB = async (): Promise<void> => {
     logger.info("MongoDB disconnected successfully");
   } catch (error) {
     logger.error({ error }, "Error while disconnecting from MongoDB");
+    throw error;
   }
 };

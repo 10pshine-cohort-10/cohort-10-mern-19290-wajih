@@ -19,6 +19,25 @@ interface RichTextEditorProps {
   placeholder?: string;
 }
 
+const sanitizeRichText = (html: string): string => {
+  if (!html) return "";
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const forbiddenTags = ["script", "iframe", "object", "embed", "link", "style", "form", "input"];
+  forbiddenTags.forEach((tag) => {
+    const elements = doc.querySelectorAll(tag);
+    elements.forEach((el) => el.remove());
+  });
+  const allElements = doc.querySelectorAll("*");
+  allElements.forEach((el) => {
+    Array.from(el.attributes).forEach((attr) => {
+      if (attr.name.toLowerCase().startsWith("on") || attr.value.toLowerCase().includes("javascript:")) {
+        el.removeAttribute(attr.name);
+      }
+    });
+  });
+  return doc.body.innerHTML;
+};
+
 export const RichTextEditor: React.FC<RichTextEditorProps> = ({
   value,
   onChange,
@@ -28,7 +47,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
 
   useEffect(() => {
     if (editorRef.current && editorRef.current.innerHTML !== value) {
-      editorRef.current.innerHTML = value || "";
+      editorRef.current.innerHTML = sanitizeRichText(value || "");
     }
   }, [value]);
 

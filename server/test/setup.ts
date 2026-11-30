@@ -1,5 +1,8 @@
 import mongoose from "mongoose";
 
+process.env.JWT_SECRET =
+  process.env.JWT_SECRET || "super_secure_test_jwt_secret_key_at_least_32_chars_long";
+
 const TEST_MONGO_URI = process.env.TEST_MONGO_URI || "mongodb://127.0.0.1:27017/notes_app_test";
 
 export const connectTestDB = async (): Promise<void> => {
