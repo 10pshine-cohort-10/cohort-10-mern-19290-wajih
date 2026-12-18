@@ -1,11 +1,17 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Note } from "../types";
-import { apiClient } from "../api/client";
+import { apiClient, extractApiErrorMessage } from "../api/client";
 import { Navbar } from "../components/Navbar";
 import { NoteCard } from "../components/NoteCard";
 import { NoteModal } from "../components/NoteModal";
 import { ProfileModal } from "../components/ProfileModal";
 import { Search, Plus, Filter, FileText, Loader2, RefreshCw } from "lucide-react";
+
+const collectUniqueTags = (noteList: Note[]): string[] => {
+  const tagSet = new Set<string>();
+  noteList.forEach((n) => n.tags?.forEach((t) => tagSet.add(t)));
+  return Array.from(tagSet);
+};
 
 export const DashboardPage: React.FC = () => {
   const [notes, setNotes] = useState<Note[]>([]);
@@ -20,12 +26,28 @@ export const DashboardPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   const latestRequestId = useRef<number>(0);
+  const latestMetaRequestId = useRef<number>(0);
+
+  // Load unfiltered total count and tag options independently of active search/filter requests
+  const fetchUnfilteredMetadata = useCallback(async (): Promise<void> => {
+    const metaId = ++latestMetaRequestId.current;
+    try {
+      const res = await apiClient.get<{ notes: Note[] }>("/notes");
+      if (metaId !== latestMetaRequestId.current) return;
+      const allNotes = res.data.notes || [];
+      setTotalNotesCount(allNotes.length);
+      setKnownTags(collectUniqueTags(allNotes));
+    } catch {
+      // Metadata refresh failure is non-blocking; main fetch handles error display
+    }
+  }, []);
 
   const fetchNotes = useCallback(async (): Promise<void> => {
     const requestId = ++latestRequestId.current;
     try {
       setIsLoading(true);
       setError(null);
+      const isUnfiltered = !searchQuery.trim() && selectedTag === "all";
       const params: Record<string, string> = {};
       if (searchQuery.trim()) params.search = searchQuery.trim();
       if (selectedTag !== "all") params.tag = selectedTag;
@@ -36,26 +58,25 @@ export const DashboardPage: React.FC = () => {
       const fetchedNotes = res.data.notes || [];
       setNotes(fetchedNotes);
 
-      // If unfiltered, track total notes count
-      if (!searchQuery.trim() && selectedTag === "all") {
+      if (isUnfiltered) {
         setTotalNotesCount(fetchedNotes.length);
+        setKnownTags(collectUniqueTags(fetchedNotes));
+      } else {
+        setKnownTags((prev) => Array.from(new Set([...prev, ...collectUniqueTags(fetchedNotes)])));
       }
-
-      // Preserve tag choices independently of filtered results
-      setKnownTags((prev) => {
-        const tagSet = new Set(prev);
-        fetchedNotes.forEach((n) => n.tags?.forEach((t) => tagSet.add(t)));
-        return Array.from(tagSet);
-      });
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (requestId !== latestRequestId.current) return;
-      setError(err.response?.data?.message || "Failed to load notes. Please refresh.");
+      setError(extractApiErrorMessage(err, "Failed to load notes. Please refresh."));
     } finally {
       if (requestId === latestRequestId.current) {
         setIsLoading(false);
       }
     }
   }, [searchQuery, selectedTag]);
+
+  useEffect(() => {
+    fetchUnfilteredMetadata();
+  }, [fetchUnfilteredMetadata]);
 
   useEffect(() => {
     fetchNotes();
@@ -86,8 +107,8 @@ export const DashboardPage: React.FC = () => {
         await apiClient.post("/notes", noteData);
         setTotalNotesCount((c) => c + 1);
       }
-      await fetchNotes();
-    } catch (err) {
+      await Promise.all([fetchNotes(), fetchUnfilteredMetadata()]);
+    } catch (err: unknown) {
       throw err;
     }
   };
@@ -98,8 +119,9 @@ export const DashboardPage: React.FC = () => {
         await apiClient.delete(`/notes/${id}`);
         setNotes((prev) => prev.filter((n) => n._id !== id));
         setTotalNotesCount((c) => Math.max(0, c - 1));
-      } catch (err: any) {
-        alert(err.response?.data?.message || "Failed to delete note.");
+        await Promise.all([fetchNotes(), fetchUnfilteredMetadata()]);
+      } catch (err: unknown) {
+        alert(extractApiErrorMessage(err, "Failed to delete note."));
       }
     }
   };
@@ -107,15 +129,16 @@ export const DashboardPage: React.FC = () => {
   const handleTogglePin = async (note: Note): Promise<void> => {
     try {
       const updated = !note.isPinned;
-      await apiClient.put(`/notes/${note._id}`, { isPinned: updated });
+      const res = await apiClient.put<{ note: Note }>(`/notes/${note._id}`, { isPinned: updated });
+      const updatedNote = res.data.note || { ...note, isPinned: updated };
       setNotes((prev) => {
-        const updatedList = prev.map((n) => (n._id === note._id ? { ...n, isPinned: updated } : n));
+        const updatedList = prev.map((n) => (n._id === note._id ? updatedNote : n));
         return [...updatedList].sort((a, b) => {
           if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
           return new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime();
         });
       });
-    } catch (err: any) {
+    } catch {
       alert("Failed to update pin status.");
     }
   };

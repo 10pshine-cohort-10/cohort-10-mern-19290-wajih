@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Note } from "../types";
 import { RichTextEditor } from "./RichTextEditor";
+import { extractApiErrorMessage } from "../api/client";
 import { X, Pin, Tag, Save } from "lucide-react";
 
 interface NoteModalProps {
@@ -81,8 +82,8 @@ export const NoteModal: React.FC<NoteModalProps> = ({
         isPinned
       });
       onClose();
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Failed to save note. Please try again.");
+    } catch (err: unknown) {
+      setError(extractApiErrorMessage(err, "Failed to save note. Please try again."));
     } finally {
       setIsSubmitting(false);
     }

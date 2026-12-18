@@ -3,6 +3,20 @@ import request from "supertest";
 import { createApp } from "../src/app";
 import { connectTestDB, clearTestDB, disconnectTestDB } from "./setup";
 
+interface NoteItem {
+  _id: string;
+  title: string;
+  content: string;
+  tags: string[];
+  isPinned: boolean;
+}
+
+interface NotesListResponse {
+  success: boolean;
+  count: number;
+  notes: NoteItem[];
+}
+
 const app = createApp();
 
 describe("Notes API Endpoints", () => {
@@ -125,10 +139,11 @@ describe("Notes API Endpoints", () => {
           .get("/api/notes")
           .set("Authorization", `Bearer ${user1Token}`);
 
+        const body = res.body as NotesListResponse;
         expect(res.status).to.equal(200);
-        expect(res.body.success).to.be.true;
-        expect(res.body.notes).to.have.lengthOf(2);
-        const titles = res.body.notes.map((n: any) => n.title);
+        expect(body.success).to.be.true;
+        expect(body.notes).to.have.lengthOf(2);
+        const titles = body.notes.map((n) => n.title);
         expect(titles).to.include("Meeting Notes");
         expect(titles).to.not.include("User 2 Secret Note");
       } catch (err) {

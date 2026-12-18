@@ -31,4 +31,20 @@ describe("RichTextEditor Component", () => {
     expect(editorArea).toHaveAttribute("contenteditable", "true");
     expect(editorArea.innerHTML).toBe("<p>Hello World</p>");
   });
+
+  it("strips tab-obfuscated javascript: URLs while preserving safe http/https/mailto links", () => {
+    render(
+      <RichTextEditor
+        value={'<a href="java&#x09;script:alert(1)">Bad</a><a href="https://example.com">Good</a><a href="mailto:test@example.com">Mail</a>'}
+        onChange={mockOnChange}
+      />
+    );
+
+    const editorArea = screen.getByRole("textbox");
+    const links = editorArea.querySelectorAll("a");
+    expect(links).toHaveLength(3);
+    expect(links[0]).not.toHaveAttribute("href");
+    expect(links[1]).toHaveAttribute("href", "https://example.com");
+    expect(links[2]).toHaveAttribute("href", "mailto:test@example.com");
+  });
 });

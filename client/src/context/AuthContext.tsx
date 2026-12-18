@@ -1,7 +1,14 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback, ReactNode } from "react";
 import axios from "axios";
 import { User, AuthResponse } from "../types";
-import { apiClient, setUnauthorizedHandler } from "../api/client";
+import {
+  apiClient,
+  AUTH_STORAGE_KEY,
+  getStoredSession,
+  setStoredSession,
+  clearStoredSession,
+  setUnauthorizedHandler
+} from "../api/client";
 
 interface AuthContextType {
   user: User | null;
@@ -20,15 +27,25 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [sessionGeneration, setSessionGeneration] = useState<number>(Date.now());
+  const sessionGenRef = useRef<number>(1);
+  const [sessionGeneration, setSessionGeneration] = useState<number>(1);
 
-  const logout = (): void => {
+  const advanceGeneration = useCallback((): number => {
+    sessionGenRef.current += 1;
+    setSessionGeneration(sessionGenRef.current);
+    return sessionGenRef.current;
+  }, []);
+
+  const clearStateOnly = useCallback((): void => {
     setToken(null);
     setUser(null);
-    setSessionGeneration(Date.now());
-    localStorage.removeItem("notes_auth_token");
-    localStorage.removeItem("notes_auth_user");
-  };
+    advanceGeneration();
+  }, [advanceGeneration]);
+
+  const logout = useCallback((): void => {
+    clearStoredSession();
+    clearStateOnly();
+  }, [clearStateOnly]);
 
   useEffect(() => {
     // Register 401 unauthorized handler from apiClient
@@ -36,32 +53,34 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     const initializeAuth = async (): Promise<void> => {
       try {
-        const storedToken = localStorage.getItem("notes_auth_token");
-        const storedUser = localStorage.getItem("notes_auth_user");
+        const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+        if (!raw) return;
 
-        if (storedToken && storedUser) {
-          let parsedUser: User;
-          try {
-            parsedUser = JSON.parse(storedUser) as User;
-          } catch {
-            logout();
-            return;
+        const session = getStoredSession();
+        if (!session) {
+          logout();
+          return;
+        }
+
+        const initGen = sessionGenRef.current;
+        setToken(session.token);
+        setUser(session.user);
+
+        // Validate token with backend /api/auth/me
+        try {
+          const res = await apiClient.get<{ user?: User }>("/auth/me");
+          if (sessionGenRef.current !== initGen) return;
+
+          if (res.data?.user) {
+            const latestSession = getStoredSession();
+            if (!latestSession || latestSession.token !== session.token) return;
+            setUser(res.data.user);
+            setStoredSession({ token: session.token, user: res.data.user });
           }
-
-          setToken(storedToken);
-          setUser(parsedUser);
-
-          // Validate token with backend /api/auth/me
-          try {
-            const res = await apiClient.get("/auth/me");
-            if (res.data?.user) {
-              setUser(res.data.user);
-              localStorage.setItem("notes_auth_user", JSON.stringify(res.data.user));
-            }
-          } catch (err: unknown) {
-            if (axios.isAxiosError(err) && err.response?.status === 401) {
-              logout();
-            }
+        } catch (err: unknown) {
+          if (sessionGenRef.current !== initGen) return;
+          if (axios.isAxiosError(err) && err.response?.status === 401) {
+            logout();
           }
         }
       } finally {
@@ -71,17 +90,22 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     initializeAuth();
 
-    // Cross-tab authentication synchronization:
-    // Reset view state and reload on storage transition so no stale drafts/notes leak across accounts
+    // Cross-tab authentication synchronization using atomic session storage
     const handleStorageChange = (e: StorageEvent): void => {
-      if (e.key === "notes_auth_token" || e.key === "notes_auth_user") {
-        setSessionGeneration(Date.now());
-        if (!localStorage.getItem("notes_auth_token")) {
-          logout();
-        } else if (typeof window !== "undefined" && typeof window.location?.reload === "function") {
-          window.location.reload();
-        }
+      if (e.key !== null && e.key !== AUTH_STORAGE_KEY) {
+        return;
       }
+
+      // Reconcile against current shared storage so obsolete removal events never erase a newer session
+      const currentSession = getStoredSession();
+      if (!currentSession) {
+        clearStateOnly();
+        return;
+      }
+
+      advanceGeneration();
+      setToken(currentSession.token);
+      setUser(currentSession.user);
     };
 
     window.addEventListener("storage", handleStorageChange);
@@ -90,28 +114,26 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setUnauthorizedHandler(null);
       window.removeEventListener("storage", handleStorageChange);
     };
-  }, []);
+  }, [logout, clearStateOnly, advanceGeneration]);
 
   const login = async (email: string, password: string): Promise<void> => {
     const res = await apiClient.post<AuthResponse>("/auth/login", { email, password });
     const { token: receivedToken, user: receivedUser } = res.data;
 
+    setStoredSession({ token: receivedToken, user: receivedUser });
     setToken(receivedToken);
     setUser(receivedUser);
-    setSessionGeneration(Date.now());
-    localStorage.setItem("notes_auth_token", receivedToken);
-    localStorage.setItem("notes_auth_user", JSON.stringify(receivedUser));
+    advanceGeneration();
   };
 
   const register = async (name: string, email: string, password: string): Promise<void> => {
     const res = await apiClient.post<AuthResponse>("/auth/register", { name, email, password });
     const { token: receivedToken, user: receivedUser } = res.data;
 
+    setStoredSession({ token: receivedToken, user: receivedUser });
     setToken(receivedToken);
     setUser(receivedUser);
-    setSessionGeneration(Date.now());
-    localStorage.setItem("notes_auth_token", receivedToken);
-    localStorage.setItem("notes_auth_user", JSON.stringify(receivedUser));
+    advanceGeneration();
   };
 
   return (

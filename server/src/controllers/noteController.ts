@@ -46,7 +46,7 @@ export const getNotes = async (
     const userId = req.user?._id;
     const { search, tag } = req.query;
 
-    const filter: Record<string, any> = { user: userId };
+    const filter: Record<string, unknown> = { user: userId };
 
     if (search && typeof search === "string" && search.trim()) {
       const escaped = search.trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

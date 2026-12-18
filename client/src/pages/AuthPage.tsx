@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate } from "react-router-dom";
+import { extractApiErrorMessage } from "../api/client";
 import { BookOpen, ArrowRight, Lock, Mail, User, AlertCircle } from "lucide-react";
 
 export const AuthPage: React.FC = () => {
@@ -41,8 +42,8 @@ export const AuthPage: React.FC = () => {
         await register(name, email, password);
       }
       navigate("/");
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Authentication failed. Please check your credentials.");
+    } catch (err: unknown) {
+      setError(extractApiErrorMessage(err, "Authentication failed. Please check your credentials."));
     } finally {
       setIsSubmitting(false);
     }

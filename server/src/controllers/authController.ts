@@ -22,7 +22,7 @@ export const register = async (
   try {
     const { name, email, password } = req.body;
 
-    if (!name || !email || !password) {
+    if (typeof name !== "string" || typeof email !== "string" || typeof password !== "string" || !name || !email || !password) {
       throw AppError.badRequest("Please provide name, email, and password.");
     }
 
@@ -69,7 +69,7 @@ export const login = async (
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
       throw AppError.badRequest("Please provide both email and password.");
     }
 

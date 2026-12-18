@@ -102,8 +102,18 @@ cohort-10-mern-19290-wajih/
 
 ### 1. Backend Setup
 
+1. Copy `server/.env.example` to `server/.env` and replace the `JWT_SECRET` placeholder with a generated random secret (at least 32 characters):
+
 ```bash
 cd server
+cp .env.example .env
+# Edit .env and set a unique 32+ character JWT_SECRET, e.g. generated via:
+# node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+2. Install dependencies and start the server:
+
+```bash
 npm install
 npm run dev
 ```

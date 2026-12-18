@@ -19,6 +19,34 @@ interface RichTextEditorProps {
   placeholder?: string;
 }
 
+const URL_ATTRS = new Set([
+  "href",
+  "src",
+  "xlink:href",
+  "formaction",
+  "action",
+  "poster",
+  "data",
+  "cite",
+  "background"
+]);
+
+const SAFE_URL_SCHEMES = new Set(["http:", "https:", "mailto:", "tel:"]);
+
+const isUnsafeUrl = (rawValue: string): boolean => {
+  // Strip ASCII tabs/newlines and leading/trailing control chars & whitespace per WHATWG URL parsing
+  const normalized = rawValue
+    .replace(/[\t\n\r]/g, "")
+    .replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, "")
+    .toLowerCase();
+
+  const schemeMatch = normalized.match(/^([a-z][a-z0-9+.-]*:)/);
+  if (!schemeMatch) {
+    return false;
+  }
+  return !SAFE_URL_SCHEMES.has(schemeMatch[1]);
+};
+
 const sanitizeRichText = (html: string): string => {
   if (!html) return "";
   const doc = new DOMParser().parseFromString(html, "text/html");
@@ -30,7 +58,12 @@ const sanitizeRichText = (html: string): string => {
   const allElements = doc.querySelectorAll("*");
   allElements.forEach((el) => {
     Array.from(el.attributes).forEach((attr) => {
-      if (attr.name.toLowerCase().startsWith("on") || attr.value.toLowerCase().includes("javascript:")) {
+      const attrName = attr.name.toLowerCase();
+      if (attrName.startsWith("on")) {
+        el.removeAttribute(attr.name);
+        return;
+      }
+      if (URL_ATTRS.has(attrName) && isUnsafeUrl(attr.value)) {
         el.removeAttribute(attr.name);
       }
     });
